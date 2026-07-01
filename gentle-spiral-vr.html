@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spiral Session</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <style>
+    /* ── Design tokens ─────────────────────────────────────────────────
+       Palette: deep indigo ground, soft lavender mid, warm gold accent,
+       cool mist text. Inspired by the liminal quality of hypnagogic states.
+    ─────────────────────────────────────────────────────────────────── */
+    :root {
+      --c-ground:   #0d0d1a;
+      --c-surface:  #16162e;
+      --c-border:   #2a2a4a;
+      --c-lavender: #9b8ec4;
+      --c-gold:     #c9a84c;
+      --c-mist:     #d4d0e8;
+      --c-dim:      #6b6890;
+      --c-stop:     #c94c4c;
+      --c-stop-h:   #e05555;
+      --radius:     10px;
+      --font-ui:    'Georgia', serif;
+      --font-data:  'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--c-ground);
+      color: var(--c-mist);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+    }
+
+    /* ── Control panel (shown when not in VR) ── */
+    #panel {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 32px 20px 60px;
+    }
+
+    .wordmark {
+      font-size: 11px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--c-dim);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: normal;
+      color: var(--c-lavender);
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--c-dim);
+      margin-bottom: 32px;
+    }
+
+    /* Section cards */
+    .card {
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--c-gold);
+      margin-bottom: 16px;
+    }
+
+    /* Slider rows */
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .row:last-child { margin-bottom: 0; }
+
+    .row label {
+      width: 140px;
+      font-size: 13px;
+      color: var(--c-mist);
+      flex-shrink: 0;
+    }
+
+    .row input[type=range] {
+      flex: 1;
+      accent-color: var(--c-lavender);
+      cursor: pointer;
+    }
+
+    .val {
+      font-family: var(--font-data);
+      font-size: 12px;
+      color: var(--c-gold);
+      width: 52px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* Timer row */
+    .timer-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .timer-row label {
+      font-size: 13px;
+      color: var(--c-mist);
+      flex-shrink: 0;
+    }
+
+    select {
+      background: var(--c-ground);
+      border: 1px solid var(--c-border);
+      border-radius: 6px;
+      color: var(--c-mist);
+      padding: 6px 10px;
+      font-family: var(--font-data);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    button {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.97); }
+
+    #btn-enter {
+      background: var(--c-lavender);
+      color: var(--c-ground);
+      font-weight: bold;
+      letter-spacing: 0.05em;
+    }
+    #btn-enter:hover { background: #b0a0d8; }
+
+    #btn-stop {
+      background: var(--c-stop);
+      color: #fff;
+      font-weight: bold;
+      display: none;
+    }
+    #btn-stop:hover { background: var(--c-stop-h); }
+
+    /* Session status */
+    #status-bar {
+      display: none;
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
+      border-radius: var(--radius);
+      padding: 14px 22px;
+      margin-top: 16px;
+      font-family: var(--font-data);
+      font-size: 13px;
+      color: var(--c-dim);
+    }
+    #status-bar span { color: var(--c-gold); }
+
+    /* Break / reorientation overlay */
+    #break-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(13,13,26,0.97);
+      z-index: 9999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+    }
+    #break-overlay.visible { display: flex; }
+
+    #break-overlay h2 {
+      font-size: 24px;
+      font-weight: normal;
+      color: var(--c-lavender);
+      margin-bottom: 12px;
+    }
+
+    #break-overlay p {
+      font-size: 15px;
+      color: var(--c-dim);
+      max-width: 360px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    .break-steps {
+      list-style: none;
+      margin-bottom: 32px;
+    }
+    .break-steps li {
+      font-size: 14px;
+      color: var(--c-mist);
+      padding: 6px 0;
+      border-bottom: 1px solid var(--c-border);
+    }
+    .break-steps li:last-child { border-bottom: none; }
+
+    #btn-resume, #btn-done {
+      margin: 6px;
+      padding: 12px 32px;
+      flex: none;
+      width: 200px;
+    }
+    #btn-resume {
+      background: var(--c-lavender);
+      color: var(--c-ground);
+    }
+    #btn-done {
+      background: transparent;
+      border: 1px solid var(--c-border);
+      color: var(--c-dim);
+    }
+    #btn-done:hover { border-color: var(--c-lavender); color: var(--c-lavender); }
+
+    /* A-Frame scene */
+    a-scene {
+      display: none;
+      position: fixed;
+      inset: 0;
+    }
+    a-scene.active { display: block; }
+
+    /* Hint for desktop preview */
+    .hint {
+      font-size: 11px;
+      color: var(--c-dim);
+      margin-top: 10px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════
+     CONTROL PANEL
+═══════════════════════════════════════════════════ -->
+<div id="panel">
+  <div class="wordmark">Sensory Session Tool</div>
+  <h1>Spiral Session</h1>
+  <p class="subtitle">Gentle visual and audio entrainment — configure below, then enter VR.</p>
+
+  <!-- Visual settings -->
+  <div class="card">
+    <div class="card-title">Spiral</div>
+
+    <div class="row">
+      <label>Rotation speed</label>
+      <input type="range" id="speed" min="0.5" max="8" step="0.5" value="2">
+      <span class="val" id="speed-val">2 rpm</span>
+    </div>
+
+    <div class="row">
+      <label>Spiral tightness</label>
+      <input type="range" id="tightness" min="2" max="12" step="1" value="6">
+      <span class="val" id="tightness-val">6</span>
+    </div>
+
+    <div class="row">
+      <label>Colour depth</label>
+      <input type="range" id="depth" min="0.1" max="1" step="0.05" value="0.6">
+      <span class="val" id="depth-val">0.6</span>
+    </div>
+  </div>
+
+  <!-- Audio settings -->
+  <div class="card">
+    <div class="card-title">Sound</div>
+
+    <div class="row">
+      <label>Base frequency</label>
+      <input type="range" id="freq-base" min="60" max="220" step="5" value="100">
+      <span class="val" id="freq-base-val">100 Hz</span>
+    </div>
+
+    <div class="row">
+      <label>Mid harmonic</label>
+      <input type="range" id="freq-mid" min="1.5" max="3" step="0.1" value="2">
+      <span class="val" id="freq-mid-val">×2.0</span>
+    </div>
+
+    <div class="row">
+      <label>High harmonic</label>
+      <input type="range" id="freq-high" min="3" max="6" step="0.1" value="4">
+      <span class="val" id="freq-high-val">×4.0</span>
+    </div>
+
+    <div class="row">
+      <label>Pulse rate</label>
+      <input type="range" id="pulse" min="0.1" max="2" step="0.05" value="0.5">
+      <span class="val" id="pulse-val">0.5 Hz</span>
+    </div>
+
+    <div class="row">
+      <label>Volume</label>
+      <input type="range" id="volume" min="0" max="1" step="0.05" value="0.4">
+      <span class="val" id="volume-val">40%</span>
+    </div>
+  </div>
+
+  <!-- Session settings -->
+  <div class="card">
+    <div class="card-title">Session</div>
+
+    <div class="timer-row">
+      <label>Duration</label>
+      <select id="duration">
+        <option value="2">2 minutes (try-out)</option>
+        <option value="5">5 minutes</option>
+        <option value="10">10 minutes</option>
+        <option value="20" selected>20 minutes</option>
+        <option value="30">30 minutes</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button id="btn-enter">Begin Session</button>
+    <button id="btn-stop">⏹ Stop Now</button>
+  </div>
+  <p class="hint">Open in the Quest browser for full VR. Works on desktop for preview.</p>
+
+  <div id="status-bar">
+    Session running — <span id="time-left">--:--</span> remaining
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     BREAK / REORIENTATION OVERLAY
+═══════════════════════════════════════════════════ -->
+<div id="break-overlay">
+  <h2>Session complete</h2>
+  <p>Take a moment before removing the headset. Let the following ground you back.</p>
+  <ul class="break-steps">
+    <li>Keep your eyes closed for a breath or two</li>
+    <li>Feel the weight of your hands in your lap</li>
+    <li>Notice three sounds in the room around you</li>
+    <li>Open your eyes slowly when ready</li>
+  </ul>
+  <button id="btn-resume">Continue session</button>
+  <button id="btn-done">I'm done — close</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     A-FRAME VR SCENE
+═══════════════════════════════════════════════════ -->
+<a-scene id="vr-scene"
+  renderer="antialias: true"
+  background="color: #000008"
+  vr-mode-ui="enabled: true">
+
+  <a-entity id="spiral-container" position="0 0 0">
+    <!-- Spiral is drawn on a large sphere surrounding the viewer,
+         so it fills the entire visual field in all directions -->
+    <a-entity id="spiral-mesh"></a-entity>
+  </a-entity>
+
+  <a-entity camera look-controls="enabled: true" position="0 1.6 0"></a-entity>
+</a-scene>
+
+<!-- ═══════════════════════════════════════════════════
+     SCRIPT
+═══════════════════════════════════════════════════ -->
+<script>
+// ── Slider wiring ───────────────────────────────────────────────────
+function wire(id, suffix, transform) {
+  const el = document.getElementById(id);
+  const val = document.getElementById(id + '-val');
+  function update() {
+    const v = transform ? transform(parseFloat(el.value)) : parseFloat(el.value);
+    val.textContent = v + suffix;
+  }
+  el.addEventListener('input', update);
+  update();
+}
+wire('speed',     ' rpm');
+wire('tightness', '');
+wire('depth',     '');
+wire('freq-base', ' Hz');
+wire('freq-mid',  '', v => '×' + v.toFixed(1));
+wire('freq-high', '', v => '×' + v.toFixed(1));
+wire('pulse',     ' Hz');
+wire('volume',    '%',  v => Math.round(v * 100));
+
+// ── Session state ───────────────────────────────────────────────────
+let sessionTimer = null;
+let sessionEnd   = null;
+let audioCtx     = null;
+let oscNodes     = [];   // oscillator/gain pairs
+let animFrame    = null;
+let spiralAngle  = 0;
+let isRunning    = false;
+
+// ── Audio engine ─────────────────────────────────────────────────────
+// Three concordant harmonics, amplitude-pulsed together, binaural-style
+// (same tones in each ear, slightly offset phase to create gentle width)
+function startAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.setValueAtTime(
+    parseFloat(document.getElementById('volume').value), 0
+  );
+  masterGain.connect(audioCtx.destination);
+
+  const baseFreq  = parseFloat(document.getElementById('freq-base').value);
+  const midMult   = parseFloat(document.getElementById('freq-mid').value);
+  const highMult  = parseFloat(document.getElementById('freq-high').value);
+  const pulseRate = parseFloat(document.getElementById('pulse').value);
+
+  const freqs = [baseFreq, baseFreq * midMult, baseFreq * highMult];
+
+  freqs.forEach((freq, i) => {
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type      = 'sine';
+    osc.frequency.setValueAtTime(freq, 0);
+
+    // Concordant: harmonics share the pulse but are staggered slightly
+    // so they swell and fade in a gentle overlapping wave
+    const phaseOffset = (i / freqs.length) * (1 / pulseRate);
+
+    gain.gain.setValueAtTime(0.01, 0);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start();
+
+    oscNodes.push({ osc, gain, pulseRate, phaseOffset, startTime: audioCtx.currentTime });
+  });
+
+  // Volume pulse loop (LFO via script)
+  pulseTick();
+}
+
+function pulseTick() {
+  if (!isRunning || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  oscNodes.forEach(({ gain, pulseRate, phaseOffset, startTime }) => {
+    const t   = now - startTime + phaseOffset;
+    const env = 0.5 + 0.5 * Math.sin(2 * Math.PI * pulseRate * t);
+    gain.gain.setTargetAtTime(env * 0.3, now, 0.05);
+  });
+  setTimeout(pulseTick, 50);
+}
+
+function stopAudio() {
+  if (!audioCtx) return;
+  oscNodes.forEach(({ osc }) => { try { osc.stop(); } catch(e){} });
+  oscNodes = [];
+  audioCtx.close();
+  audioCtx = null;
+}
+
+// ── Spiral canvas texture ────────────────────────────────────────────
+// Draws an Archimedean spiral onto a canvas and applies it as a
+// texture to a large sphere surrounding the viewer.
+
+function buildSpiralSphere() {
+  // Canvas for the spiral texture
+  const canvas = document.createElement('canvas');
+  canvas.width  = 2048;
+  canvas.height = 1024;
+  canvas.id     = 'spiral-canvas';
+  document.body.appendChild(canvas);  // must be in DOM for A-Frame texture
+
+  // Create A-Frame sky sphere (wraps viewer)
+  const sky = document.createElement('a-sky');
+  sky.setAttribute('src', '#' + canvas.id);
+  sky.setAttribute('radius', '30');
+  sky.id = 'spiral-sky';
+  document.getElementById('vr-scene').appendChild(sky);
+
+  return canvas;
+}
+
+function drawSpiral(canvas, angle) {
+  const ctx    = canvas.getContext('2d');
+  const W      = canvas.width;
+  const H      = canvas.height;
+  const cx     = W / 2;
+  const cy     = H / 2;
+  const tight  = parseFloat(document.getElementById('tightness').value);
+  const depth  = parseFloat(document.getElementById('depth').value);
+
+  ctx.fillStyle = '#000008';
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw the spiral as a series of arc segments with gradient colour
+  const turns  = 20;
+  const steps  = turns * 360;
+  const maxR   = Math.sqrt(cx * cx + cy * cy) * 1.5;
+
+  ctx.lineWidth   = 2.5;
+  ctx.lineCap     = 'round';
+
+  for (let s = 0; s < steps; s++) {
+    const theta = (s / steps) * turns * Math.PI * 2 + angle;
+    const r     = (s / steps) * maxR;
+    const x     = cx + r * Math.cos(theta) * (tight / 6);
+    const y     = cy + r * Math.sin(theta) * (tight / 6);
+
+    // Gradient from lavender core to gold edge
+    const t   = s / steps;
+    const R   = Math.round(155 * (1 - t * depth) + 201 * t * depth);
+    const G   = Math.round(142 * (1 - t * depth) + 168 * t * depth);
+    const B   = Math.round(196 * (1 - t * depth) + 76  * t * depth);
+    ctx.strokeStyle = `rgb(${R},${G},${B})`;
+
+    if (s === 0) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+      if (s % 60 === 0) {
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+      }
+    }
+  }
+  ctx.stroke();
+
+  // Update the A-Frame sky texture
+  const sky = document.getElementById('spiral-sky');
+  if (sky) {
+    const mat = sky.getObject3D('mesh');
+    if (mat && mat.material && mat.material.map) {
+      mat.material.map.needsUpdate = true;
+    }
+  }
+}
+
+let spiralCanvas = null;
+let lastFrameTime = 0;
+
+function animateSpiral(timestamp) {
+  if (!isRunning) return;
+  const dt = (timestamp - lastFrameTime) / 1000;
+  lastFrameTime = timestamp;
+  const rpm   = parseFloat(document.getElementById('speed').value);
+  spiralAngle += (rpm / 60) * 2 * Math.PI * dt;
+  drawSpiral(spiralCanvas, spiralAngle);
+  animFrame = requestAnimationFrame(animateSpiral);
+}
+
+// ── Timer ────────────────────────────────────────────────────────────
+function startTimer(minutes) {
+  sessionEnd = Date.now() + minutes * 60 * 1000;
+  sessionTimer = setInterval(() => {
+    const remaining = sessionEnd - Date.now();
+    if (remaining <= 0) {
+      clearInterval(sessionTimer);
+      endSession(true);
+      return;
+    }
+    const m = Math.floor(remaining / 60000);
+    const s = Math.floor((remaining % 60000) / 1000);
+    document.getElementById('time-left').textContent =
+      String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }, 1000);
+}
+
+// ── Session lifecycle ────────────────────────────────────────────────
+function startSession() {
+  isRunning = true;
+
+  // Build VR scene
+  document.getElementById('vr-scene').classList.add('active');
+  spiralCanvas = buildSpiralSphere();
+
+  // Start animation
+  lastFrameTime = performance.now();
+  animFrame = requestAnimationFrame(animateSpiral);
+
+  // Start audio
+  startAudio();
+
+  // Timer
+  const mins = parseInt(document.getElementById('duration').value);
+  startTimer(mins);
+
+  // UI
+  document.getElementById('btn-enter').style.display = 'none';
+  document.getElementById('btn-stop').style.display  = 'block';
+  document.getElementById('status-bar').style.display = 'block';
+}
+
+function endSession(natural) {
+  isRunning = false;
+  clearInterval(sessionTimer);
+  cancelAnimationFrame(animFrame);
+  stopAudio();
+
+  // Remove VR scene elements
+  document.getElementById('vr-scene').classList.remove('active');
+  const sky = document.getElementById('spiral-sky');
+  if (sky) sky.parentNode.removeChild(sky);
+  const canvas = document.getElementById('spiral-canvas');
+  if (canvas) canvas.parentNode.removeChild(canvas);
+
+  // UI reset
+  document.getElementById('btn-enter').style.display = 'block';
+  document.getElementById('btn-stop').style.display  = 'none';
+  document.getElementById('status-bar').style.display = 'none';
+
+  // Show break/reorientation overlay
+  document.getElementById('break-overlay').classList.add('visible');
+
+  // Show "Continue" only if user hit stop early, not natural end
+  document.getElementById('btn-resume').style.display = natural ? 'none' : 'inline-block';
+}
+
+// ── Button handlers ──────────────────────────────────────────────────
+document.getElementById('btn-enter').addEventListener('click', () => {
+  startSession();
+});
+
+document.getElementById('btn-stop').addEventListener('click', () => {
+  endSession(false);
+});
+
+document.getElementById('btn-resume').addEventListener('click', () => {
+  document.getElementById('break-overlay').classList.remove('visible');
+  startSession();
+});
+
+document.getElementById('btn-done').addEventListener('click', () => {
+  document.getElementById('break-overlay').classList.remove('visible');
+});
+</script>
+</body>
+</html>
